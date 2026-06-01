@@ -116,58 +116,80 @@ class InventarioView(ctk.CTkFrame):
                 messagebox.showinfo("Eliminado", "El producto fue dado de baja del catálogo.")
                 self._cargar_datos_en_tabla()
 
+
 class VentanaEditarProducto(ctk.CTkToplevel):
     def __init__(self, master, datos_actuales, callback_guardar):
         super().__init__(master)
         self.title("Editar Anteojo")
-        self.geometry("400x450")
+        self.geometry("400x480")
         self.resizable(False, False)
-        self.transient(master) # Hace que se mantenga siempre por encima de la ventana principal
-        self.grab_set()        # Bloquea la ventana de atrás hasta que se cierre esta
         
+        # Configuraciones de enfoque para ventanas flotantes en Tkinter
+        self.transient(master)
+        self.grab_set()
+        
+        # Desempaquetamos los datos que vienen del Treeview (tu tupla de la fila)
+        # Ajustá los índices [0], [1], etc., según el orden exactas de tus columnas
         self.id_producto = datos_actuales[0]
-        self.callback_guardar = callback_guardar # Función que llamaremos para refrescar la tabla
+        marca_inicial = datos_actuales[1]
+        modelo_inicial = datos_actuales[2]
+        color_inicial = datos_actuales[3]
+        stock_inicial = datos_actuales[4]
         
-        # --- CAMPOS CON LOS DATOS PRE-CARGADOS ---
-        # Marca
-        ctk.CTkLabel(self, text="Marca", font=Theme.fuente_normal()).pack(anchor="w", padx=20, pady=(15, 2))
+        self.callback_guardar = callback_guardar
+        
+        # --- DISEÑO DE LA INTERFAZ ---
+        
+        # Campo: MARCA
+        self.lbl_marca = ctk.CTkLabel(self, text="Marca:", font=Theme.fuente_normal())
+        self.lbl_marca.pack(anchor="w", padx=30, pady=(20, 2))
         self.txt_marca = ctk.CTkEntry(self, font=Theme.fuente_normal())
-        self.txt_marca.insert(0, datos_actuales[1]) # Pre-cargamos el valor actual
-        self.txt_marca.pack(fill="x", padx=20)
+        self.txt_marca.pack(fill="x", padx=30)
+        self.txt_marca.insert(0, marca_inicial) # Precarga el dato actual
         
-        # Modelo
-        ctk.CTkLabel(self, text="Modelo", font=Theme.fuente_normal()).pack(anchor="w", padx=20, pady=(10, 2))
+        # Campo: MODELO
+        self.lbl_modelo = ctk.CTkLabel(self, text="Modelo:", font=Theme.fuente_normal())
+        self.lbl_modelo.pack(anchor="w", padx=30, pady=(15, 2))
         self.txt_modelo = ctk.CTkEntry(self, font=Theme.fuente_normal())
-        self.txt_modelo.insert(0, datos_actuales[2])
-        self.txt_modelo.pack(fill="x", padx=20)
+        self.txt_modelo.pack(fill="x", padx=30)
+        self.txt_modelo.insert(0, modelo_inicial)
         
-        # Color
-        ctk.CTkLabel(self, text="Color", font=Theme.fuente_normal()).pack(anchor="w", padx=20, pady=(10, 2))
+        # Campo: COLOR
+        self.lbl_color = ctk.CTkLabel(self, text="Color:", font=Theme.fuente_normal())
+        self.lbl_color.pack(anchor="w", padx=30, pady=(15, 2))
         self.txt_color = ctk.CTkEntry(self, font=Theme.fuente_normal())
-        self.txt_color.insert(0, datos_actuales[3])
-        self.txt_color.pack(fill="x", padx=20)
+        self.txt_color.pack(fill="x", padx=30)
+        self.txt_color.insert(0, color_inicial)
         
-        # Stock (Le sacamos la " u." que le pusimos al renderizar)
-        ctk.CTkLabel(self, text="Stock", font=Theme.fuente_normal()).pack(anchor="w", padx=20, pady=(10, 2))
+        # Campo: STOCK
+        self.lbl_stock = ctk.CTkLabel(self, text="Stock en Cantidad:", font=Theme.fuente_normal())
+        self.lbl_stock.pack(anchor="w", padx=30, pady=(15, 2))
         self.txt_stock = ctk.CTkEntry(self, font=Theme.fuente_normal())
-        stock_limpio = datos_actuales[4].replace(" u.", "")
-        self.txt_stock.insert(0, stock_limpio)
-        self.txt_stock.pack(fill="x", padx=20)
+        self.txt_stock.pack(fill="x", padx=30)
+        self.txt_stock.insert(0, str(stock_inicial))
         
-        # Botón Guardar
+        # BOTÓN GUARDAR
         self.btn_guardar = ctk.CTkButton(
             self, text="Guardar Cambios", font=Theme.fuente_subtitulo(),
             fg_color=Theme.ACCENT, text_color=("#0F172A", "#0F172A"),
             command=self._procesar_edicion
         )
-        self.btn_guardar.pack(fill="x", padx=20, pady=25)
+        self.btn_guardar.pack(fill="x", padx=30, pady=30)
         
-    def _procesar_edicion(self):
+        # 🔥 VINCULACIÓN DEL ENTER: Escucha la tecla en toda la ventana
+        self.bind("<Return>", self._procesar_edicion)
+        
+        # Forzamos el foco inicial en el primer campo para no usar el mouse al abrir
+        self.txt_marca.focus()
+
+    # 🔥 PARÁMETRO HÍBRIDO: 'event=None' acepta llamados de mouse o de teclado
+    def _procesar_edicion(self, event=None):
         marca = self.txt_marca.get().strip()
         modelo = self.txt_modelo.get().strip()
         color = self.txt_color.get().strip()
         stock_raw = self.txt_stock.get().strip()
         
+        # Validaciones de consistencia de datos
         if not marca or not modelo or not stock_raw:
             messagebox.showerror("Error", "Los campos obligatorios no pueden quedar vacíos.")
             return
@@ -179,8 +201,8 @@ class VentanaEditarProducto(ctk.CTkToplevel):
             messagebox.showerror("Error", "El stock debe ser un número entero mayor o igual a 0.")
             return
             
-        # Enviamos los datos modificados al controlador
+        # Ejecución contra el controlador refactorizado
         if actualizar_producto_completo_bd(self.id_producto, marca, modelo, color, stock):
             messagebox.showinfo("Éxito", "Producto actualizado correctamente.")
-            self.callback_guardar() # Ejecuta la recarga de la tabla en la vista padre
-            self.destroy()          # Cierra esta ventana flotante
+            self.callback_guardar() # Refresca el Treeview de la vista padre
+            self.destroy() # Cierra la ventana flotante
