@@ -1,41 +1,25 @@
 import sqlite3
 import re
-
-# Tu ruta original de base de datos
-DB_PATH = "inventario.db"
+from datetime import datetime
+# Importamos la conexión única y oficial de tu arquitectura relacional
+from models.database import obtener_conexion
 
 def _normalizar_fonetica_avanzada(texto):
-    """
-    Algoritmo de reducción fonética.
-    Transforma 'Gattizoni', 'Gatisoni' y 'Gattissoni' en el mismo token: 'gatisoni'.
-    Esto permite que la búsqueda sea ultra tolerante a errores de ortografía.
-    """
+    """Algoritmo de reducción fonética para evitar errores ortográficos."""
     if not texto:
         return ""
-    
-    # 1. Todo a minúsculas y eliminación de ruidos visuales (espacios y guiones)
     texto = str(texto).lower().strip().replace("-", "").replace(" ", "")
-    
-    # 2. Homogeneizar el siseo (las letras traicioneras Z y C pasan a S)
     texto = texto.replace("z", "s").replace("c", "s")
-    
-    # 3. Colapsar letras duplicadas consecutivas usando Expresiones Regulares
-    # Convierte 'tt' -> 't', 'ss' -> 's', 'zz' -> 's'
-    texto = re.sub(r'(.)\1+', r'\1', texto)
-    
-    return texto
+    return re.sub(r'(.)\1+', r'\1', texto)
 
 
-def _ejecutar_consulta(query, parametros=(), de_la_lectura=False, como_diccionario=False):
+def _ejecutar_consulta_relacional(query, parametros=(), de_la_lectura=False, como_diccionario=False):
     """
-    Función auxiliar interna centralizada. 
-    Ahora posee la inyección de la función FONETICA para SQLite.
+    Función auxiliar interna adaptada al modelo relacional.
+    Inyecta la función FONETICA y respeta la configuración de claves foráneas.
     """
     try:
-        conexion = sqlite3.connect(DB_PATH)
-        
-        # 🔥 REGISTRO DE LA FUNCIÓN CUSTOM
-        # Esto le enseña a SQLite a entender la palabra 'FONETICA' dentro de cualquier query
+        conexion = obtener_conexion() # Activa PRAGMA foreign_keys = ON;
         conexion.create_function("FONETICA", 1, _normalizar_fonetica_avanzada)
         
         if como_diccionario:
@@ -54,28 +38,49 @@ def _ejecutar_consulta(query, parametros=(), de_la_lectura=False, como_diccionar
         conexion.close()
         return resultado
     except sqlite3.Error as e:
-        print(f"[ERROR BD] Falló la operación: {e}")
+        print(f"[ERROR BD RELACIONAL] Falló la operación: {e}")
         return [] if de_la_lectura else False
 
 
 def obtener_resumen_inventario():
-    """Recupera la lista completa de productos para el Treeview de la interfaz."""
-    query = "SELECT id, marca, modelo, color, stock FROM productos"
-    return _ejecutar_consulta(query, de_la_lectura=True, como_diccionario=True)
+    """
+    Calcula el stock real combinando ingresos y ventas, 
+    y cruza los IDs con los nombres reales de las marcas.
+    """
+    query = """
+        SELECT 
+            a.id_anteojo AS id,
+            m.nombre AS marca,
+            a.modelo AS modelo,
+            a.color AS color,
+            COALESCE(SUM(
+                CASE 
+                    WHEN mov.tipo_movimiento = 'INGRESO' THEN mov.cantidad
+                    WHEN mov.tipo_movimiento = 'VENTA' THEN -mov.cantidad
+                    ELSE 0 
+                END
+            ), 0) AS stock
+        FROM anteojos a
+        JOIN marcas m ON a.id_marca = m.id_marca
+        LEFT JOIN movimientos mov ON a.id_anteojo = mov.id_anteojo
+        WHERE a.activo = 1
+        GROUP BY a.id_anteojo;
+    """
+    return _ejecutar_consulta_relacional(query, de_la_lectura=True, como_diccionario=True)
 
 
 def obtener_metricas_dashboard():
-    """Calcula las estadísticas analíticas agregadas para el panel de control."""
+    """Calcula estadísticas analíticas agregadas leyendo el libro de movimientos."""
     query = """
         SELECT 
-            COUNT(*), 
-            COALESCE(SUM(stock), 0),
-            COUNT(DISTINCT marca)
-        FROM productos
+            (SELECT COUNT(*) FROM anteojos WHERE activo = 1),
+            COALESCE(SUM(CASE WHEN tipo_movimiento = 'INGRESO' THEN cantidad WHEN tipo_movimiento = 'VENTA' THEN -cantidad ELSE 0 END), 0),
+            (SELECT COUNT(*) FROM marcas)
+        FROM movimientos;
     """
-    resultado = _ejecutar_consulta(query, de_la_lectura=True)
+    resultado = _ejecutar_consulta_relacional(query, de_la_lectura=True)
     
-    if resultado:
+    if resultado and resultado[0][0] is not None:
         datos = resultado[0]
         return {
             "total_modelos": datos[0],
@@ -85,94 +90,165 @@ def obtener_metricas_dashboard():
     return {"total_modelos": 0, "total_unidades": 0, "total_marcas": 0}
 
 
-from datetime import datetime
-from models.database import obtener_conexion
-
-def registrar_nuevo_lote(id_marca, id_proveedor, modelo, color, forma, cantidad, precio_unitario):
+def registrar_nuevo_lote(nombre_marca, nombre_proveedor, modelo, color, forma, cantidad):
     """
-    Registra un lote en el sistema relacional. 
-    Asegura la existencia del anteojo único y genera su movimiento de INGRESO.
+    Registra un lote sin requerir precio de costo desde la UI.
+    Hardcodea 0.0 en el precio_unitario del movimiento para mantener compatibilidad con la BD.
     """
     conexion = obtener_conexion()
     cursor = conexion.cursor()
     
+    marca_n = nombre_marca.strip()
+    prov_n = nombre_proveedor.strip()
+    
+    if not marca_n or not prov_n:
+        print("[ERROR VAV] Marca y Proveedor no pueden estar vacíos.")
+        return False
+
     try:
-        # Iniciamos una transacción explícita
         cursor.execute("BEGIN TRANSACTION;")
         
-        # 1. Insertamos el anteojo. Si ya existe la combinación marca-modelo-color, lo ignora.
+        # 1. Resolver ID de la Marca
+        cursor.execute("INSERT OR IGNORE INTO marcas (nombre) VALUES (?);", (marca_n,))
+        cursor.execute("SELECT id_marca FROM marcas WHERE nombre = ? COLLATE NOCASE;", (marca_n,))
+        id_marca = cursor.fetchone()[0]
+        
+        # 2. Resolver ID del Proveedor
+        cursor.execute("INSERT OR IGNORE INTO proveedores (nombre) VALUES (?);", (prov_n,))
+        cursor.execute("SELECT id_proveedor FROM proveedores WHERE nombre = ? COLLATE NOCASE;", (prov_n,))
+        id_proveedor = cursor.fetchone()[0]
+        
+        # 3. Insertar o Ignorar el Anteojo
         query_anteojo = """
             INSERT OR IGNORE INTO anteojos (id_marca, id_proveedor, modelo, color, forma)
             VALUES (?, ?, ?, ?, ?);
         """
         cursor.execute(query_anteojo, (id_marca, id_proveedor, modelo.strip(), color.strip(), forma.strip()))
         
-        # 2. Obtenemos el ID del anteojo (ya sea el que acabamos de crear o el que ya existía)
+        # 4. Obtener ID del anteojo
         query_buscar_id = """
-            SELECT id_anteojo FROM anteojos 
-            WHERE id_marca = ? AND modelo = ? AND color = ?;
+            SELECT id_anteojo FROM anteojos WHERE id_marca = ? AND modelo = ? AND color = ?;
         """
         cursor.execute(query_buscar_id, (id_marca, modelo.strip(), color.strip()))
         id_anteojo = cursor.fetchone()[0]
         
-        # 3. Registramos el movimiento de INGRESO en el libro contable
+        # 5. Insertar el movimiento con precio 0.0 por defecto
         fecha_actual = datetime.now().strftime("%Y-%m-%d")
         query_movimiento = """
             INSERT INTO movimientos (id_anteojo, tipo_movimiento, cantidad, precio_unitario, fecha)
-            VALUES (?, 'INGRESO', ?, ?, ?);
+            VALUES (?, 'INGRESO', ?, 0.0, ?);
         """
-        cursor.execute(query_movimiento, (id_anteojo, cantidad, precio_unitario, fecha_actual))
+        cursor.execute(query_movimiento, (id_anteojo, cantidad, fecha_actual))
         
-        # Si todo salió bien, guardamos los cambios definitivamente
         conexion.commit()
-        print(f"[ÉXITO] Lote registrado. {cantidad} unidades añadidas al id_anteojo: {id_anteojo}")
+        print(f"[ÉXITO] Lote procesado (sin costo) para '{marca_n}' - '{modelo.strip()}'.")
         return True
-
     except Exception as e:
-        # Si algo falló (ej: se cortó la luz a mitad de camino), revertimos todo para no dejar datos basura
         conexion.rollback()
-        print(f"[ERROR TRANSACCIÓN] Se canceló la carga del lote: {e}")
+        print(f"[ERROR] Transacción cancelada: {e}")
         return False
     finally:
         conexion.close()
 
-
-def actualizar_producto_completo_bd(id_producto, marca, modelo, color, stock):
-    """Modifica los campos de un producto aplicando los mismos valores por defecto."""
-    marca_limpia = marca.strip() if marca.strip() else "Sin Marca"
-    color_limpio = color.strip() if color.strip() else "Sin Color"
-    modelo_limpio = modelo.strip() if modelo.strip() else "Genérico"
-
-    query = """
-        UPDATE productos 
-        SET marca = ?, modelo = ?, color = ?, stock = ? 
-        WHERE id = ?
-    """
-    return _ejecutar_consulta(query, (marca_limpia, modelo_limpio, color_limpio, stock, id_producto))
-
-
-def eliminar_producto_bd(id_producto):
-    """Elimina definitivamente un registro del catálogo mediante su ID."""
-    query = "DELETE FROM productos WHERE id = ?"
-    return _ejecutar_consulta(query, (id_producto,))
+        
+def eliminar_producto_bd(id_anteojo):
+    """Baja lógica de un producto. No borra el historial de movimientos."""
+    query = "UPDATE anteojos SET activo = 0 WHERE id_anteojo = ?"
+    return _ejecutar_consulta_relacional(query, (id_anteojo,))
 
 
 def buscar_productos_bd(criterio):
-    """
-    Busca productos aplicando una normalización fonética avanzada (Fuzzy Search)
-    tanto en el término buscado como en la BD, optimizando la velocidad del filtrado.
-    """
-    # Procesamos lo que el usuario escribió en la interfaz
+    """Busca productos aplicando el algoritmo fonético sobre marcas, modelos o colores relacionales."""
     criterio_procesado = _normalizar_fonetica_avanzada(criterio)
     comodin = f"%{criterio_procesado}%"
     
-    # Reemplazamos los viejos REPLACE anidados de SQL por nuestra nueva función limpia
     query = """
-        SELECT id, marca, modelo, color, stock 
-        FROM productos 
-        WHERE 
-            FONETICA(marca) LIKE ? OR 
-            FONETICA(modelo) LIKE ? OR 
-            FONETICA(color) LIKE ?
+        SELECT 
+            a.id_anteojo AS id,
+            m.nombre AS marca,
+            a.modelo AS modelo,
+            a.color AS color,
+            COALESCE(SUM(CASE WHEN mov.tipo_movimiento = 'INGRESO' THEN mov.cantidad WHEN mov.tipo_movimiento = 'VENTA' THEN -mov.cantidad ELSE 0 END), 0) AS stock
+        FROM anteojos a
+        JOIN marcas m ON a.id_marca = m.id_marca
+        LEFT JOIN movimientos mov ON a.id_anteojo = mov.id_anteojo
+        WHERE a.activo = 1 AND (
+            FONETICA(m.nombre) LIKE ? OR 
+            FONETICA(a.modelo) LIKE ? OR 
+            FONETICA(a.color) LIKE ?
+        )
+        GROUP BY a.id_anteojo;
     """
-    return _ejecutar_consulta(query, (comodin, comodin, comodin), de_la_lectura=True, como_diccionario=True)
+    return _ejecutar_consulta_relacional(query, (comodin, comodin, comodin), de_la_lectura=True, como_diccionario=True)
+
+def obtener_lista_marcas():
+    """Devuelve una lista ordenada con los nombres de todas las marcas."""
+    query = "SELECT nombre FROM marcas ORDER BY nombre ASC;"
+    resultados = _ejecutar_consulta_relacional(query, de_la_lectura=True)
+    return [fila[0] for fila in resultados]
+
+def obtener_lista_proveedores():
+    """Devuelve una lista ordenada con los nombres de todos los proveedores."""
+    query = "SELECT nombre FROM proveedores ORDER BY nombre ASC;"
+    resultados = _ejecutar_consulta_relacional(query, de_la_lectura=True)
+    return [fila[0] for fila in resultados]
+
+def actualizar_datos_y_ajustar_stock(id_anteojo, nombre_marca, modelo, color, nuevo_stock):
+    """
+    Actualiza los datos descriptivos del anteojo. Si el stock fue modificado,
+    calcula la diferencia (delta) y genera un movimiento contable para balancear el Ledger.
+    """
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("BEGIN TRANSACTION;")
+        
+        # 1. Resolver el ID de la marca (por si el usuario la corrigió/cambió)
+        marca_n = nombre_marca.strip()
+        cursor.execute("INSERT OR IGNORE INTO marcas (nombre) VALUES (?);", (marca_n,))
+        cursor.execute("SELECT id_marca FROM marcas WHERE nombre = ? COLLATE NOCASE;", (marca_n,))
+        id_marca = cursor.fetchone()[0]
+        
+        # 2. Actualizar la metadata del anteojo
+        query_update = """
+            UPDATE anteojos 
+            SET id_marca = ?, modelo = ?, color = ? 
+            WHERE id_anteojo = ?;
+        """
+        cursor.execute(query_update, (id_marca, modelo.strip(), color.strip(), id_anteojo))
+        
+        # 3. Calcular el stock actual en tiempo real para evaluar discrepancias
+        query_stock_actual = """
+            SELECT COALESCE(SUM(
+                CASE 
+                    WHEN tipo_movimiento = 'INGRESO' THEN cantidad
+                    WHEN tipo_movimiento = 'VENTA' THEN -cantidad
+                    ELSE 0 
+                END
+            ), 0) FROM movimientos WHERE id_anteojo = ?;
+        """
+        cursor.execute(query_stock_actual, (id_anteojo,))
+        stock_actual = cursor.fetchone()[0]
+        
+        # 4. Si el stock tipeado difiere del real, generamos el asiento de ajuste
+        diferencia = nuevo_stock - stock_actual
+        if diferencia != 0:
+            fecha_actual = datetime.now().strftime("%Y-%m-%d")
+            # Si faltaban unidades es una VENTA de ajuste; si sobraban es un INGRESO
+            tipo_mov = "INGRESO" if diferencia > 0 else "VENTA"
+            cantidad_ajuste = abs(diferencia)
+            
+            query_mov_ajuste = """
+                INSERT INTO movimientos (id_anteojo, tipo_movimiento, cantidad, precio_unitario, fecha)
+                VALUES (?, ?, ?, 0.0, ?);
+            """
+            cursor.execute(query_mov_ajuste, (id_anteojo, tipo_mov, cantidad_ajuste, fecha_actual))
+            
+        conexion.commit()
+        return True
+    except Exception as e:
+        conexion.rollback()
+        print(f"[ERROR AJUSTE/EDICION] Operación abortada: {e}")
+        return False
+    finally:
+        conexion.close()

@@ -1,6 +1,10 @@
 import customtkinter as ctk
 from views.theme import Theme
-from controllers.inventario_controller import registrar_nuevo_lote
+from controllers.inventario_controller import (
+    registrar_nuevo_lote, 
+    obtener_lista_marcas, 
+    obtener_lista_proveedores
+)
 
 class CargaView(ctk.CTkFrame):
     def __init__(self, master):
@@ -11,45 +15,63 @@ class CargaView(ctk.CTkFrame):
             self, text="Ingreso de Nuevo Stock", 
             font=Theme.fuente_titulo(), text_color=Theme.TEXT_MAIN
         )
-        self.lbl_titulo.pack(anchor="w", pady=(0, 25))
+        self.lbl_titulo.pack(anchor="w", pady=(0, 15))
         
-        # CONTENEDOR DEL FORMULARIO (Tarjeta de estilo)
-        self.form_card = ctk.CTkFrame(self, fg_color=Theme.BG_CARD, corner_radius=12)
-        self.form_card.pack(fill="x", padx=5, pady=5)
+        # 🔥 CORRECCIÓN ARQUITECTÓNICA: Transformamos el Frame en Scrollable
+        # Ahora, si la ventana se achica, aparece una barra de scroll lateral automáticamente.
+        self.form_card = ctk.CTkScrollableFrame(self, fg_color=Theme.BG_CARD, corner_radius=12)
+        self.form_card.pack(fill="both", expand=True, padx=5, pady=5) # 'both' y 'expand=True' son claves
+        
+        lista_marcas = obtener_lista_marcas()
+        lista_proveedores = obtener_lista_proveedores()
         
         # --- CAMPOS DEL FORMULARIO ---
-        # Marca (Opcional)
-        self.lbl_marca = ctk.CTkLabel(self.form_card, text="Marca", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
-        self.lbl_marca.pack(anchor="w", padx=20, pady=(15, 2))
-        self.txt_marca = ctk.CTkEntry(self.form_card, placeholder_text="Ej: Ray-Ban (Dejar vacío si es genérico)", font=Theme.fuente_normal(), height=35)
-        self.txt_marca.pack(fill="x", padx=20, pady=(0, 10))
         
-        # Modelo (Opcional)
-        self.lbl_modelo = ctk.CTkLabel(self.form_card, text="Modelo", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
+        # 1. Marca
+        self.lbl_marca = ctk.CTkLabel(self.form_card, text="Marca (*)", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
+        self.lbl_marca.pack(anchor="w", padx=20, pady=(10, 2))
+        self.txt_marca = ctk.CTkComboBox(self.form_card, values=lista_marcas, font=Theme.fuente_normal(), height=35, dropdown_font=Theme.fuente_normal())
+        self.txt_marca.pack(fill="x", padx=20, pady=(0, 10))
+        self.txt_marca.set("")
+        
+        # 2. Proveedor
+        self.lbl_proveedor = ctk.CTkLabel(self.form_card, text="Proveedor (*)", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
+        self.lbl_proveedor.pack(anchor="w", padx=20, pady=(5, 2))
+        self.txt_proveedor = ctk.CTkComboBox(self.form_card, values=lista_proveedores, font=Theme.fuente_normal(), height=35, dropdown_font=Theme.fuente_normal())
+        self.txt_proveedor.pack(fill="x", padx=20, pady=(0, 10))
+        self.txt_proveedor.set("")
+        
+        # 3. Modelo
+        self.lbl_modelo = ctk.CTkLabel(self.form_card, text="Modelo (*)", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
         self.lbl_modelo.pack(anchor="w", padx=20, pady=(5, 2))
-        self.txt_modelo = ctk.CTkEntry(self.form_card, placeholder_text="Ej: Aviator 3025 / Número de proveedor", font=Theme.fuente_normal(), height=35)
+        self.txt_modelo = ctk.CTkEntry(self.form_card, placeholder_text="Ej: Aviator 3025", font=Theme.fuente_normal(), height=35)
         self.txt_modelo.pack(fill="x", padx=20, pady=(0, 10))
         
-        # Color (Opcional)
-        self.lbl_color = ctk.CTkLabel(self.form_card, text="Color Frame / Cristales", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
+        # 4. Color
+        self.lbl_color = ctk.CTkLabel(self.form_card, text="Color Frame / Cristales (*)", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
         self.lbl_color.pack(anchor="w", padx=20, pady=(5, 2))
         self.txt_color = ctk.CTkEntry(self.form_card, placeholder_text="Ej: Negro Mate / Verde G-15", font=Theme.fuente_normal(), height=35)
         self.txt_color.pack(fill="x", padx=20, pady=(0, 10))
+
+        # 5. Forma
+        self.lbl_forma = ctk.CTkLabel(self.form_card, text="Forma del Marco", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
+        self.lbl_forma.pack(anchor="w", padx=20, pady=(5, 2))
+        self.txt_forma = ctk.CTkEntry(self.form_card, placeholder_text="Ej: Aviador, Redondo, Cuadrado", font=Theme.fuente_normal(), height=35)
+        self.txt_forma.pack(fill="x", padx=20, pady=(0, 10))
         
-        # Cantidad (Único obligatorio)
+        # 6. Cantidad
         self.lbl_cantidad = ctk.CTkLabel(self.form_card, text="Cantidad de Unidades (*)", font=Theme.fuente_normal(), text_color=Theme.TEXT_MAIN)
         self.lbl_cantidad.pack(anchor="w", padx=20, pady=(5, 2))
         self.txt_cantidad = ctk.CTkEntry(self.form_card, placeholder_text="Ej: 12", font=Theme.fuente_normal(), height=35)
-        self.txt_cantidad.pack(fill="x", padx=20, pady=(0, 20))
+        self.txt_cantidad.pack(fill="x", padx=20, pady=(0, 15))
         
-        # --- MENSAJE DE FEEDBACK ---
+        # --- FEEDBACK Y BOTÓN ---
         self.lbl_feedback = ctk.CTkLabel(self.form_card, text="", font=Theme.fuente_normal())
-        self.lbl_feedback.pack(pady=(0, 10))
+        self.lbl_feedback.pack(pady=(0, 5))
         
-        # --- BOTÓN DE ACCIÓN ---
         self.btn_guardar = ctk.CTkButton(
             self.form_card, 
-            text="Registrar en Inventario", 
+            text="Registrar Lote en Historial", 
             font=Theme.fuente_subtitulo(),
             fg_color=Theme.ACCENT,
             hover_color=Theme.ACCENT_HOVER,
@@ -57,49 +79,60 @@ class CargaView(ctk.CTkFrame):
             height=40,
             command=self._procesar_formulario
         )
-        self.btn_guardar.pack(fill="x", padx=20, pady=(0, 20))
+        self.btn_guardar.pack(fill="x", padx=20, pady=(0, 15))
         
-        # 🔥 VINCULACIÓN DEL ENTER: Escucha el teclado en todo este panel
+        # Vinculación del teclado
         self.bind("<Return>", self._procesar_formulario)
-        
-        # Foco inicial automático en la marca para empezar a escribir directo
         self.txt_marca.focus()
         
     def _procesar_formulario(self, event=None):
-        """Valida los inputs mínimos indispensables y delega el resto al controlador."""
         marca = self.txt_marca.get().strip()
+        proveedor = self.txt_proveedor.get().strip()
         modelo = self.txt_modelo.get().strip()
         color = self.txt_color.get().strip()
+        forma = self.txt_forma.get().strip()
         cantidad_raw = self.txt_cantidad.get().strip()
         
-        # 1. VALIDACIÓN FILTRADA: Ahora solo exigimos que exista una cantidad ingresada
-        if not cantidad_raw:
-            self._mostrar_feedback("Error: La cantidad de unidades es obligatoria (*)", "red")
+        if not all([marca, proveedor, modelo, color, cantidad_raw]):
+            self._mostrar_feedback("Error: Todos los campos con (*) son obligatorios", "red")
             return
             
-        # 2. VALIDACIÓN DE TIPO DE DATO
         try:
-            cantidad = int(cantidad_raw)
-            if cantidad <= 0:
-                raise ValueError() 
+            amount = int(cantidad_raw)
+            if amount <= 0:
+                raise ValueError()
         except ValueError:
             self._mostrar_feedback("Error: La cantidad debe ser un número entero mayor a 0", "red")
             return
             
-        # 3. ENVÍO DIRECTO AL CONTROLADOR (Él se encarga de los vacíos de marca/modelo/color)
-        if registrar_nuevo_lote(marca, modelo, color, cantidad):
-            self._mostrar_feedback(f"¡Éxito! Lote registrado correctamente.", "#DEFF9A")
+        exito = registrar_nuevo_lote(
+            nombre_marca=marca, 
+            nombre_proveedor=proveedor, 
+            modelo=modelo, 
+            color=color, 
+            forma=forma if forma else "Sin definir", 
+            cantidad=amount
+        )
+
+        if exito:
+            self._mostrar_feedback("¡Éxito! Lote registrado en el historial.", "#DEFF9A")
             self._limpiar_formulario()
+            self._actualizar_desplegables()
+        else:
+            self._mostrar_feedback("Error interno: Operación rechazada en BD.", "red")
 
     def _mostrar_feedback(self, mensaje, color):
         self.lbl_feedback.configure(text=mensaje, text_color=color)
         
     def _limpiar_formulario(self):
-        """Borra las cajas de texto y devuelve el foco al inicio para mantener la agilidad."""
-        self.txt_marca.delete(0, "end")
+        self.txt_marca.set("")
+        self.txt_proveedor.set("")
         self.txt_modelo.delete(0, "end")
         self.txt_color.delete(0, "end")
+        self.txt_forma.delete(0, "end")
         self.txt_cantidad.delete(0, "end")
-        
-        # Retornamos el foco al primer campo para que el usuario no tenga que clickear con el mouse
         self.txt_marca.focus()
+
+    def _actualizar_desplegables(self):
+        self.txt_marca.configure(values=obtener_lista_marcas())
+        self.txt_proveedor.configure(values=obtener_lista_proveedores())

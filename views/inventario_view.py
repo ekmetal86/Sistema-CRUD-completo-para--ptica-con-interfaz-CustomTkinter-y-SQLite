@@ -2,11 +2,12 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from views.theme import Theme
 
+# Cambiamos la función obsoleta por nuestra solución basada en Ledger
 from controllers.inventario_controller import (
     obtener_resumen_inventario, 
     eliminar_producto_bd, 
-    actualizar_producto_completo_bd,
-    buscar_productos_bd  # 🆕 Importamos el filtro SQL
+    actualizar_datos_y_ajustar_stock,
+    buscar_productos_bd  
 )
 
 class InventarioView(ctk.CTkFrame):
@@ -20,8 +21,7 @@ class InventarioView(ctk.CTkFrame):
         )
         self.lbl_titulo.pack(anchor="w", pady=(0, 15))
         
-        # 🆕 2. BARRA DE BÚSQUEDA DINÁMICA
-        # Se ubica estratégicamente arriba de la tabla para que sea lo primero que vea el usuario
+        # 2. BARRA DE BÚSQUEDA DINÁMICA
         self.txt_buscador = ctk.CTkEntry(
             self, 
             placeholder_text="🔍 Buscar por marca, modelo o color... (Tipeá para filtrar)", 
@@ -30,7 +30,6 @@ class InventarioView(ctk.CTkFrame):
         )
         self.txt_buscador.pack(fill="x", pady=(0, 15))
         
-        # 🔥 EVENTO CLAVE: Escucha cada vez que el usuario levanta el dedo de una tecla
         self.txt_buscador.bind("<KeyRelease>", self._handler_buscar)
         
         # Configuración de estilos de la tabla
@@ -75,18 +74,12 @@ class InventarioView(ctk.CTkFrame):
         )
         self.btn_eliminar.pack(side="left")
         
-        # Cargar datos iniciales
         self._cargar_datos_en_tabla()
         
     def _cargar_datos_en_tabla(self, productos=None):
-        """
-        Borra la tabla y la rellena. Puede recibir una lista filtrada 
-        o buscar directamente todo el inventario si no se le pasa nada.
-        """
         for fila in self.tabla.get_children():
             self.tabla.delete(fila)
             
-        # Si no viene un set de datos filtrados, le pedimos todo al controlador
         if productos is None:
             productos = obtener_resumen_inventario()
         
@@ -95,14 +88,10 @@ class InventarioView(ctk.CTkFrame):
             self.tabla.insert("", "end", values=(id_prod, p["marca"], p["modelo"], p["color"], f"{p['stock']} u."))
 
     def _handler_buscar(self, event=None):
-        """Lee el buscador y decide si muestra todo o filtra por base de datos."""
         criterio = self.txt_buscador.get().strip()
-        
         if not criterio:
-            # Si el usuario borró el buscador, mostramos el inventario completo
             self._cargar_datos_en_tabla()
         else:
-            # Si hay texto, disparamos la consulta LIKE contra la BD
             productos_filtrados = buscar_productos_bd(criterio)
             self._cargar_datos_en_tabla(productos_filtrados)
             
@@ -122,7 +111,8 @@ class InventarioView(ctk.CTkFrame):
             
         valores_fila = self.tabla.item(item_seleccionado, "values")
         
-        ventana_edicion = VentanaEditarProducto(
+        # Levanta la ventana modal pasándole los datos seleccionados
+        VentanaEditarProducto(
             self, 
             datos_actuales=valores_fila, 
             callback_guardar=self._cargar_datos_en_tabla
@@ -133,10 +123,10 @@ class InventarioView(ctk.CTkFrame):
         if not id_prod:
             return
             
-        confirmar = messagebox.askyesno("Confirmar Baja", "¿Estás seguro de que querés eliminar este producto del sistema por completo?")
+        confirmar = messagebox.askyesno("Confirmar Baja", "¿Estás seguro de que querés dar de baja este producto del catálogo?")
         if confirmar:
             if eliminar_producto_bd(id_prod):
-                messagebox.showinfo("Eliminado", "El producto fue dado de baja del catálogo.")
+                messagebox.showinfo("Eliminado", "El producto fue marcado como inactivo.")
                 self._cargar_datos_en_tabla()
 
 
@@ -154,13 +144,11 @@ class VentanaEditarProducto(ctk.CTkToplevel):
         marca_inicial = datos_actuales[1]
         modelo_inicial = datos_actuales[2]
         color_inicial = datos_actuales[3]
-        
-        # 🔥 CORRECCIÓN DOCENTE 1: Limpiamos el sufijo " u." para extraer solo el entero puro
         stock_inicial = datos_actuales[4].replace(" u.", "").strip()
         
         self.callback_guardar = callback_guardar
         
-        # --- DISEÑO DE LA INTERFAZ ---
+        # --- UI DE LA VENTANA MODAL ---
         self.lbl_marca = ctk.CTkLabel(self, text="Marca:", font=Theme.fuente_normal())
         self.lbl_marca.pack(anchor="w", padx=30, pady=(20, 2))
         self.txt_marca = ctk.CTkEntry(self, font=Theme.fuente_normal())
@@ -179,7 +167,7 @@ class VentanaEditarProducto(ctk.CTkToplevel):
         self.txt_color.pack(fill="x", padx=30)
         self.txt_color.insert(0, color_inicial)
         
-        self.lbl_stock = ctk.CTkLabel(self, text="Stock en Cantidad (*):", font=Theme.fuente_normal())
+        self.lbl_stock = ctk.CTkLabel(self, text="Forzar Stock Total (*):", font=Theme.fuente_normal())
         self.lbl_stock.pack(anchor="w", padx=30, pady=(15, 2))
         self.txt_stock = ctk.CTkEntry(self, font=Theme.fuente_normal())
         self.txt_stock.pack(fill="x", padx=30)
@@ -201,20 +189,22 @@ class VentanaEditarProducto(ctk.CTkToplevel):
         color = self.txt_color.get().strip()
         stock_raw = self.txt_stock.get().strip()
         
-        # 🔥 CORRECCIÓN DOCENTE 2: El único campo obligatorio aquí es el Stock. 
-        # Si marca o modelo vienen vacíos, el controlador les asignará sus fallbacks por defecto.
-        if not stock_raw:
-            messagebox.showerror("Error", "El campo de stock es obligatorio.")
+        if not all([marca, modelo, color, stock_raw]):
+            messagebox.showerror("Error", "Todos los campos son obligatorios para actualizar el registro.")
             return
             
         try:
             stock = int(stock_raw)
-            if stock < 0: raise ValueError()
+            if stock < 0: 
+                raise ValueError()
         except ValueError:
             messagebox.showerror("Error", "El stock debe ser un número entero mayor o igual a 0.")
             return
             
-        if actualizar_producto_completo_bd(self.id_producto, marca, modelo, color, stock):
-            messagebox.showinfo("Éxito", "Producto actualizado correctamente.")
+        # Invocamos la lógica relacional atómica
+        if actualizar_datos_y_ajustar_stock(self.id_producto, marca, modelo, color, stock):
+            messagebox.showinfo("Éxito", "Registro modificado e historial contable balanceado.")
             self.callback_guardar() 
             self.destroy()
+        else:
+            messagebox.showerror("Error", "La base de datos rechazó la modificación por integridad.")
