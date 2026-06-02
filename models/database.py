@@ -35,7 +35,7 @@ def crear_tablas():
     )
     """)
 
-    # 3. Tabla de Anteojos (Propiedades físicas)
+    # 3. Tabla de Anteojos (Propiedades físicas) con CANDADO DE UNICIDAD
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS anteojos (
         id_anteojo INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,7 +47,8 @@ def crear_tablas():
         ruta_foto TEXT,
         activo INTEGER DEFAULT 1,
         FOREIGN KEY (id_marca) REFERENCES marcas(id_marca),
-        FOREIGN KEY (id_proveedor) REFERENCES proveedores(id_proveedor)
+        FOREIGN KEY (id_proveedor) REFERENCES proveedores(id_proveedor),
+        UNIQUE(id_marca, modelo, color) -- 🔥 EL CANDADO: Evita que el mismo anteojo exista dos veces
     )
     """)
 

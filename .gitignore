@@ -1,17 +1,11 @@
-# Entorno virtual de Python
+# Entorno virtual
 venv/
 .venv/
-env/
 
-# Archivos binarios de Base de Datos locales
+# Base de datos local (¡Es data local, no va al repositorio!)
 *.db
 *.sqlite3
 
-# Caché de Python (compilados locales)
-**/__pycache__/
+# Caché de Python
+__pycache__/
 *.pyc
-
-# Archivos del sistema u hojas de configuración del IDE
-.vscode/
-.idea/
-Thumbs.db

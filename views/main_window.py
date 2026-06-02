@@ -1,6 +1,7 @@
 import sys
 import os
 import customtkinter as ctk
+from PIL import Image  # 🔥 REQUISITO: Para procesar los archivos de imagen nativos
 
 # Ruta técnica para resolver módulos en la estructura del proyecto
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -34,14 +35,31 @@ class MainWindow(ctk.CTk):
         self.sidebar = ctk.CTkFrame(self, fg_color=Theme.BG_SIDEBAR, corner_radius=0)
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         
-        # Logotipo / Identificador
-        lbl_logo = ctk.CTkLabel(
-            self.sidebar, text="EK", 
-            font=Theme.fuente_titulo(), text_color=Theme.ACCENT
-        )
-        lbl_logo.pack(pady=35, padx=20)
+        # 🎨 LOGOTIPO DINÁMICO CON PROGRAMACIÓN DEFENSIVA
+        # Resolvemos la ruta de la carpeta assets parada desde la raíz del proyecto
+        ruta_raiz = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+        ruta_light = os.path.join(ruta_raiz, "assets", "logo_light.png")
+        ruta_dark = os.path.join(ruta_raiz, "assets", "logo_dark.png")
         
-        # Botones de navegación (Pasamos la referencia del botón en el lambda)
+        # Verificamos que ambos archivos existan antes de intentar montarlos en memoria
+        if os.path.exists(ruta_light) and os.path.exists(ruta_dark):
+            logo_imagen = ctk.CTkImage(
+                light_image=Image.open(ruta_light),
+                dark_image=Image.open(ruta_dark),
+                size=(60, 60)  # Ajustá el tamaño (Ancho, Alto) según tu diseño final
+            )
+            self.lbl_logo = ctk.CTkLabel(self.sidebar, image=logo_imagen, text="")
+        else:
+            # Fallback de seguridad: Si no están las imágenes, la app inicia igual con texto elegante
+            print("[SISTEMA - WARN] Archivos de logo no encontrados en /assets. Activando fallback de texto.")
+            self.lbl_logo = ctk.CTkLabel(
+                self.sidebar, text="KNUDSEN", 
+                font=Theme.fuente_titulo(), text_color=Theme.ACCENT
+            )
+            
+        self.lbl_logo.pack(pady=35, padx=20)
+        
+        # Botones de navegación
         self.btn_dashboard = ctk.CTkButton(
             self.sidebar, text=" Dashboard", font=Theme.fuente_normal(),
             fg_color="transparent", text_color=Theme.TEXT_MAIN,
