@@ -1,30 +1,26 @@
 import customtkinter as ctk
 
 class Theme:
-    # --- PALETA DE COLORES (Tuplas: Modo Claro, Modo Oscuro) ---
-    BG_MAIN = ("#F8FAFC", "#0F172A")       # Fondo de la app (Slate 50 / Slate 900)
-    BG_SIDEBAR = ("#F1F5F9", "#1E293B")    # Fondo barra lateral (Slate 100 / Slate 800)
-    BG_CARD = ("#FFFFFF", "#334155")       # Fondo de tarjetas/módulos
+    """Configuración centralizada de colores y tipografías (Modo Oscuro)."""
+    # Paleta de Colores Principal
+    BG_MAIN = "#121214"
+    BG_SIDEBAR = "#18181B"
+    BG_CARD = "#1E1E22"
+    BG_INPUT = "#27272A"
     
-    # Acentos de identidad (Verde Esmeralda para Claro / Verde Lima para Oscuro)
-    ACCENT = ("#059669", "#DEFF9A")        
-    ACCENT_HOVER = ("#047857", "#C5E67A")
+    # Colores de Acento y Estado
+    ACCENT = "#F97316"          # Naranja corporativo
+    ACCENT_HOVER = "#EA580C"    # Naranja oscuro para hover
     
-    # Texto
-    TEXT_MAIN = ("#0F172A", "#F8FAFC")
-    TEXT_MUTED = ("#64748B", "#94A3B8")
+    TEXT_MAIN = "#F4F4F5"
+    TEXT_MUTED = "#A1A1AA"
+    
+    SUCCESS = "#22C55E"         # Verde para stock ok / ingresos
+    DANGER = "#EF4444"          # Rojo para bajas / errores
+    WARNING = "#F59E0B"
 
-    # --- FACTORIES DE FUENTES ---
-    # Usamos métodos de clase para que CustomTkinter inicialice la fuente 
-    # correctamente según la resolución de pantalla activa (High DPI).
-    @classmethod
-    def fuente_titulo(cls):
-        return ctk.CTkFont(family="Helvetica", size=22, weight="bold")
-        
-    @classmethod
-    def fuente_subtitulo(cls):
-        return ctk.CTkFont(family="Helvetica", size=16, weight="bold")
-        
-    @classmethod
-    def fuente_normal(cls):
-        return ctk.CTkFont(family="Arial", size=14, weight="normal")
+    # Tipografías Consistentes
+    fuente_titulo = ("Segoe UI", 20, "bold")
+    fuente_subtitulo = ("Segoe UI", 13, "bold")
+    fuente_normal = ("Segoe UI", 12)
+    fuente_small = ("Segoe UI", 10)

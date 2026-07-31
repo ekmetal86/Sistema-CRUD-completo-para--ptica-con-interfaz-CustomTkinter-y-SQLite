@@ -1,135 +1,123 @@
-import sys
 import os
 import customtkinter as ctk
-from PIL import Image  # 🔥 REQUISITO: Para procesar los archivos de imagen nativos
-
-# Ruta técnica para resolver módulos en la estructura del proyecto
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-
-from views.carga_view import CargaView
-from views.dashboard_view import DashboardView
-from views.inventario_view import InventarioView  
+from PIL import Image
 from views.theme import Theme
+
+# Importación de vistas
+from views.dashboard_view import DashboardView
+from views.ingreso_view import IngresoView
+from views.inventario_view import InventarioView
+from views.ventas_view import VentasView
+from views.auditoria_view import AuditoriaView
+from views.reportes_view import ReportesView
+
 
 class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
+
+        # Configuración básica de la ventana principal
+        self.title("EK ÓPTICA - Sistema de Control de Stock")
+        self.geometry("1100x680")
+        self.minsize(950, 600)
         
-        # Configuración general de la ventana principal
-        self.title("Óptica Knudsen - Gestión de Inventario")
-        self.geometry("1100x650")
-        self.minsize(900, 550)
+        # Aplicar el tema global
+        ctk.set_appearance_mode("Dark")
         self.configure(fg_color=Theme.BG_MAIN)
+
+        self.vista_actual = None
+        self.botones_nav = {}
+
+        self._construir_layout_principal()
         
-        # Configuración del Grid Responsivo (Sidebar fija, Contenido expandible)
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_columnconfigure(1, weight=5)
-        self.grid_rowconfigure(0, weight=1) 
-        
-        # Inicialización de componentes base
-        self._construir_sidebar()
-        self._construir_contenedor_principal()
-        
-    def _construir_sidebar(self):
-        """Crea el menú lateral de navegación y sus controles."""
-        self.sidebar = ctk.CTkFrame(self, fg_color=Theme.BG_SIDEBAR, corner_radius=0)
+        # Cargar la vista por defecto al iniciar
+        self.mostrar_vista(DashboardView)
+
+    def _construir_layout_principal(self):
+        """Crea la estructura del sidebar navegable y el contenedor central."""
+        self.grid_columnconfigure(0, weight=0)  # Sidebar de ancho fijo
+        self.grid_columnconfigure(1, weight=1)  # Área principal expandible
+        self.grid_rowconfigure(0, weight=1)
+
+        # --- SIDEBAR (Menú Lateral) ---
+        self.sidebar = ctk.CTkFrame(
+            self, width=220, corner_radius=0, fg_color=Theme.BG_SIDEBAR
+        )
         self.sidebar.grid(row=0, column=0, sticky="nsew")
-        
-        # 🎨 LOGOTIPO DINÁMICO CON PROGRAMACIÓN DEFENSIVA
-        # Resolvemos la ruta de la carpeta assets parada desde la raíz del proyecto
-        ruta_raiz = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-        ruta_light = os.path.join(ruta_raiz, "assets", "logo_light.png")
-        ruta_dark = os.path.join(ruta_raiz, "assets", "logo_dark.png")
-        
-        # Verificamos que ambos archivos existan antes de intentar montarlos en memoria
-        if os.path.exists(ruta_light) and os.path.exists(ruta_dark):
-            logo_imagen = ctk.CTkImage(
-                light_image=Image.open(ruta_light),
-                dark_image=Image.open(ruta_dark),
-                size=(60, 60)  # Ajustá el tamaño (Ancho, Alto) según tu diseño final
-            )
-            self.lbl_logo = ctk.CTkLabel(self.sidebar, image=logo_imagen, text="")
+        self.sidebar.grid_rowconfigure(7, weight=1)
+
+        # --- HEADER / LOGO PNG ---
+        # Busca el logo en la raíz o en assets/
+        ruta_logo = "logo.png"
+        if not os.path.exists(ruta_logo):
+            ruta_logo = os.path.join("assets", "logo.png")
+
+        if os.path.exists(ruta_logo):
+            try:
+                img_logo_pil = Image.open(ruta_logo)
+                # Ajustamos el tamaño proporcional para el sidebar (ancho, alto)
+                img_logo_ctk = ctk.CTkImage(
+                    light_image=img_logo_pil, 
+                    dark_image=img_logo_pil, 
+                    size=(100, 100)
+                )
+                lbl_brand = ctk.CTkLabel(self.sidebar, image=img_logo_ctk, text="")
+            except Exception:
+                lbl_brand = ctk.CTkLabel(
+                    self.sidebar, text=">|E", font=("Consolas", 32, "bold"), text_color=Theme.ACCENT
+                )
         else:
-            # Fallback de seguridad: Si no están las imágenes, la app inicia igual con texto elegante
-            print("[SISTEMA - WARN] Archivos de logo no encontrados en /assets. Activando fallback de texto.")
-            self.lbl_logo = ctk.CTkLabel(
-                self.sidebar, text="KNUDSEN", 
-                font=Theme.fuente_titulo(), text_color=Theme.ACCENT
+            # Texto fallback si no encuentra el archivo .png
+            lbl_brand = ctk.CTkLabel(
+                self.sidebar, text=">|E", font=("Consolas", 32, "bold"), text_color=Theme.ACCENT
             )
-            
-        self.lbl_logo.pack(pady=35, padx=20)
-        
-        # Botones de navegación
-        self.btn_dashboard = ctk.CTkButton(
-            self.sidebar, text=" Dashboard", font=Theme.fuente_normal(),
-            fg_color="transparent", text_color=Theme.TEXT_MAIN,
-            hover_color=Theme.BG_MAIN, anchor="w",
-            command=lambda: self._cambiar_vista(DashboardView, self.btn_dashboard)
-        )
-        self.btn_dashboard.pack(pady=8, padx=15, fill="x")
-        
-        self.btn_inventario = ctk.CTkButton(
-            self.sidebar, text=" Inventario", font=Theme.fuente_normal(),
-            fg_color="transparent", text_color=Theme.TEXT_MAIN,
-            hover_color=Theme.BG_MAIN, anchor="w",
-            command=lambda: self._cambiar_vista(InventarioView, self.btn_inventario)
-        )
-        self.btn_inventario.pack(pady=8, padx=15, fill="x")
 
-        self.btn_carga = ctk.CTkButton(
-            self.sidebar, text=" Cargar Lote", font=Theme.fuente_normal(),
-            fg_color="transparent", text_color=Theme.TEXT_MAIN,
-            hover_color=Theme.BG_MAIN, anchor="w",
-            command=lambda: self._cambiar_vista(CargaView, self.btn_carga)
+        lbl_brand.grid(row=0, column=0, padx=50, pady=(20, 25), sticky="w")
+
+        # --- BOTONES DE NAVEGACIÓN (Espaciado Uniforme) ---
+        opciones_menu = [
+            ("📊 Dashboard", DashboardView),
+            ("📥 Ingreso Stock", IngresoView),
+            ("📦 Inventario", InventarioView),
+            ("🏷️ Registrar Venta", VentasView),
+            ("📋 Auditoría", AuditoriaView),
+            ("📈 Reportes CSV", ReportesView)
+        ]
+
+        for i, (texto, vista_class) in enumerate(opciones_menu, start=1):
+            btn = ctk.CTkButton(
+                self.sidebar,
+                text=texto,
+                font=Theme.fuente_subtitulo,
+                fg_color="transparent",
+                text_color=Theme.TEXT_MAIN,
+                hover_color=Theme.BG_INPUT,
+                anchor="w",
+                height=40,
+                command=lambda v=vista_class: self.mostrar_vista(v)
+            )
+            btn.grid(row=i, column=0, padx=12, pady=4, sticky="ew")
+            self.botones_nav[vista_class] = btn
+
+        # --- CONTENEDOR PRINCIPAL ---
+        self.contenedor_principal = ctk.CTkFrame(
+            self, fg_color="transparent"
         )
-        self.btn_carga.pack(pady=8, padx=15, fill="x")
-        
-        # Lista de control interna para gestionar los estados de iluminación del menú
-        self._botones_menu = [self.btn_dashboard, self.btn_inventario, self.btn_carga]
-        
-        # Selector de modo de color
-        self.switch_modo = ctk.CTkSwitch(
-            self.sidebar, text="Modo Oscuro", font=Theme.fuente_normal(),
-            text_color=Theme.TEXT_MUTED, command=self._alternar_modo_color
-        )
-        self.switch_modo.select() 
-        self.switch_modo.pack(side="bottom", pady=25)
+        self.contenedor_principal.grid(row=0, column=1, sticky="nsew", padx=25, pady=25)
 
-    def _construir_contenedor_principal(self):
-        """Configura el área de trabajo dinámica y monta la vista inicial."""
-        self.area_trabajo = ctk.CTkFrame(self, fg_color="transparent")
-        self.area_trabajo.grid(row=0, column=1, sticky="nsew", padx=40, pady=40)
-        
-        # Montamos la vista inicial asignándole el botón activo por defecto
-        self.vista_actual = DashboardView(self.area_trabajo)
-        self.vista_actual.pack(fill="both", expand=True)
-        self.btn_dashboard.configure(fg_color=Theme.BG_MAIN) # Iluminamos el inicio
+    def mostrar_vista(self, vista_class):
+        """Destruye la vista activa y renderiza la seleccionada en memoria de forma segura."""
+        if self.vista_actual is not None:
+            self.vista_actual.destroy()
 
-    def _alternar_modo_color(self):
-        """Cambia dinámicamente la paleta de la interfaz entre Claro y Oscuro."""
-        if self.switch_modo.get() == 1:
-            ctk.set_appearance_mode("Dark")
-        else:
-            ctk.set_appearance_mode("Light")
-
-    def _cambiar_vista(self, clase_vista, boton_seleccionado):
-        """Destruye el frame actual de forma segura y conmuta la iluminación del menú."""
-        if hasattr(self, "vista_actual") and self.vista_actual:
-            self.vista_actual.destroy() 
-            
-        # Actualizamos el feedback visual del menú lateral
-        for boton in self._botones_menu:
-            if boton == boton_seleccionado:
-                boton.configure(fg_color=Theme.BG_MAIN) # Color de enfoque activo
+        for cls, btn in self.botones_nav.items():
+            if cls == vista_class:
+                btn.configure(fg_color=Theme.ACCENT, text_color="#FFFFFF")
             else:
-                boton.configure(fg_color="transparent") # Apagamos el resto
-                
-        # Instanciamos la nueva interfaz correspondiente
-        self.vista_actual = clase_vista(self.area_trabajo)
+                btn.configure(fg_color="transparent", text_color=Theme.TEXT_MAIN)
+
+        self.vista_actual = vista_class(self.contenedor_principal, self)
         self.vista_actual.pack(fill="both", expand=True)
 
-
-if __name__ == "__main__":
-    ctk.set_appearance_mode("Dark")
-    app = MainWindow()
-    app.mainloop()
+        if hasattr(self.vista_actual, "recargar_productos"):
+            self.vista_actual.recargar_productos()
