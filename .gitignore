@@ -1,11 +1,17 @@
-# Entorno virtual
-venv/
-.venv/
-
-# Base de datos local (¡Es data local, no va al repositorio!)
-*.db
-*.sqlite3
-
 # Caché de Python
 __pycache__/
 *.pyc
+
+# Archivos de base de datos de prueba local
+*.db
+*.sqlite3
+
+# Archivos de usuario y reportes generados
+reportes/*.csv
+imagenes_productos/*
+!imagenes_productos/.gitkeep
+
+# Entornos virtuales
+venv/
+.venv/
+env/

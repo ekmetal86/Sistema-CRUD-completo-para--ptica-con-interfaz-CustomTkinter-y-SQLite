@@ -1,0 +1,3 @@
+# En Windows Terminal / PowerShell:
+New-Item -Path "reportes\.gitkeep" -ItemType File
+New-Item -Path "imagenes_productos\.gitkeep" -ItemType File
