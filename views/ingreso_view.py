@@ -143,3 +143,23 @@ class IngresoView(ctk.CTkFrame):
         self.entry_cantidad.delete(0, "end")
         self.ruta_foto_seleccionada = None
         self.lbl_nombre_archivo.configure(text="Ninguna imagen seleccionada", text_color=Theme.TEXT_MUTED)
+
+    def _seleccionar_foto_existente(self):
+        """Abre el explorador de archivos directamente en la carpeta de imágenes de la óptica."""
+        from controllers.ingreso_controller import asegurar_carpeta_imagenes
+        carpeta_base = asegurar_carpeta_imagenes()
+        
+        archivo = filedialog.askopenfilename(
+            title="Seleccionar foto existente",
+            initialdir=os.path.abspath(carpeta_base),
+            filetypes=[("Imágenes", "*.jpg *.jpeg *.png *.webp")]
+        )
+        if archivo:
+            self._establecer_imagen_seleccionada(archivo, "📂 Archivo: " + os.path.basename(archivo))
+
+    def _abrir_carpeta_fotos(self):
+        """Abre la carpeta en Windows Explorer."""
+        from controllers.ingreso_controller import abrir_carpeta_imagenes_sistema
+        exito, msg = abrir_carpeta_imagenes_sistema()
+        if not exito:
+            messagebox.showerror("Error", msg)
