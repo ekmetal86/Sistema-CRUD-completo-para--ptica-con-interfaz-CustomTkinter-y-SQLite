@@ -1,17 +1,18 @@
-# Caché de Python
-__pycache__/
-*.pyc
-
-# Archivos de base de datos de prueba local
-*.db
-*.sqlite3
-
-# Archivos de usuario y reportes generados
-reportes/*.csv
-imagenes_productos/*
-!imagenes_productos/.gitkeep
-
 # Entornos virtuales
 venv/
 .venv/
 env/
+
+# Caché de Python
+__pycache__/
+*.pyc
+
+# Base de datos local de desarrollo
+*.db
+*.sqlite3
+
+# Archivos generados
+reportes/*.csv
+imagenes_productos/*
+!imagenes_productos/.gitkeep
+!reportes/.gitkeep

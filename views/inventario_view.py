@@ -5,11 +5,13 @@ import time
 import customtkinter as ctk
 from tkinter import ttk, filedialog, messagebox
 from PIL import Image
+from PIL import Image, ImageOps  # 👈 Sumamos ImageOps
 from views.theme import Theme
 from controllers.inventario_controller import (
     obtener_inventario_completo, 
     actualizar_producto_completo, 
     asociar_foto_a_producto,
+    desvincular_foto_producto,
     registrar_baja_stock
 )
 
@@ -172,8 +174,25 @@ class VentanaEditarProducto(ctk.CTkToplevel):
         self.imagen_persistente = None
         self._renderizar_miniatura_foto()
 
-        self.btn_cambiar_foto = ctk.CTkButton(self.photo_frame, text="📸 Subir Nueva Foto", font=Theme.fuente_subtitulo, fg_color=Theme.BG_SIDEBAR, text_color=Theme.TEXT_MAIN, height=38, command=self._subir_foto)
-        self.btn_cambiar_foto.pack(fill="x", padx=15, pady=(0, 15))
+        # Frame contenedor para distribuir los dos botones de foto
+        frame_acciones_foto = ctk.CTkFrame(self.photo_frame, fg_color="transparent")
+        frame_acciones_foto.pack(fill="x", padx=15, pady=(0, 15))
+
+        self.btn_cambiar_foto = ctk.CTkButton(
+            frame_acciones_foto, text="📸 Subir Foto", 
+            font=Theme.fuente_normal, fg_color=Theme.BG_SIDEBAR, 
+            hover_color=Theme.BG_INPUT, text_color=Theme.TEXT_MAIN, height=36, 
+            command=self._subir_foto
+        )
+        self.btn_cambiar_foto.pack(side="left", fill="x", expand=True, padx=(0, 5))
+
+        self.btn_eliminar_foto = ctk.CTkButton(
+            frame_acciones_foto, text="🗑️ Eliminar", 
+            font=Theme.fuente_normal, fg_color="#D32F2F", 
+            hover_color="#9A0007", text_color="#FFFFFF", height=36, 
+            command=self._eliminar_foto
+        )
+        self.btn_eliminar_foto.pack(side="right", fill="x", expand=True, padx=(5, 0))
 
     def _renderizar_miniatura_foto(self):
         self.lbl_contenedor_foto.configure(image=None)
@@ -182,7 +201,9 @@ class VentanaEditarProducto(ctk.CTkToplevel):
             try:
                 # 'with' para cerrar el archivo en disco e img.copy() para pasarlo a RAM
                 with Image.open(self.ruta_foto) as img_pil:
-                    img_copia = img_pil.copy()
+                    # NORMALIZAR ORIENTACIÓN EXIF (Corrige fotos giradas)
+                    img_orientada = ImageOps.exif_transpose(img_pil)
+                    img_copia = img_orientada.copy()
                 
                 self.imagen_persistente = ctk.CTkImage(light_image=img_copia, dark_image=img_copia, size=(240, 220))
                 self.lbl_contenedor_foto.configure(image=self.imagen_persistente, text="")
@@ -221,6 +242,27 @@ class VentanaEditarProducto(ctk.CTkToplevel):
                 self.callback_recarga()
         except Exception as e:
             messagebox.showerror("Error", f"No se pudo guardar la imagen: {e}")
+
+    def _eliminar_foto(self):
+        """Desvincula la foto del producto actual en la base de datos sin borrar el archivo físico."""
+        if not self.ruta_foto or self.ruta_foto == "None":
+            messagebox.showwarning("Atención", "Este producto no tiene ninguna imagen asociada.")
+            return
+
+        confirmacion = messagebox.askyesno(
+            "Confirmar acción", 
+            "¿Deseás quitar la foto asignada a este producto?\n\n(La imagen conservará su archivo en el disco)."
+        )
+        
+        if confirmacion:
+            exito, msg = desvincular_foto_producto(self.id_prod)
+            if exito:
+                self.ruta_foto = None
+                self._renderizar_miniatura_foto()
+                self.callback_recarga()
+                messagebox.showinfo("Éxito", msg)
+            else:
+                messagebox.showerror("Error", msg)
 
     def _procesar_guardado(self):
         exito, msg = actualizar_producto_completo(

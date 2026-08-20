@@ -124,6 +124,24 @@ def asociar_foto_a_producto(id_prod, ruta_foto):
         conexion.close()
 
 
+def desvincular_foto_producto(id_prod):
+    """
+    Quita la asociación de la foto del producto en la base de datos (ruta_foto = NULL).
+    El archivo físico en disco NO se elimina por seguridad.
+    """
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("UPDATE anteojos SET ruta_foto = NULL WHERE id_anteojo = ?", (id_prod,))
+        conexion.commit()
+        return True, "Imagen desvinculada del producto correctamente."
+    except sqlite3.Error as e:
+        conexion.rollback()
+        return False, f"Error al desvincular la foto: {e}"
+    finally:
+        conexion.close()
+
+
 def registrar_baja_stock(id_prod, cantidad=1, motivo="Baja manual"):
     """Registra una baja en la auditoría sin borrar el registro histórico."""
     conexion = obtener_conexion()
